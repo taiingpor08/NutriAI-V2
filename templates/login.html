@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %} — Sign in{% endblock %}
+{% block content %}
+
+<div style="max-width:420px; margin:60px auto;">
+  <div class="page-header text-center">
+    <span class="eyebrow">Welcome back</span>
+    <h1>Sign in to NutriAI</h1>
+    <p>Don't have an account? <a href="/signup" style="color:var(--green); font-weight:600;">Sign up free</a></p>
+  </div>
+
+  <div class="card">
+    <div class="card-body" style="padding:32px;">
+      <div class="form-field">
+        <label>Email</label>
+        <input type="email" id="l-email" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="form-field">
+        <label>Password</label>
+        <input type="password" id="l-password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <div id="login-err" style="color:var(--danger); font-size:0.82rem; margin-bottom:12px; display:none;"></div>
+      <button class="btn-acid w-100" id="login-btn" onclick="doLogin()">Sign in</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('l-password').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+
+async function doLogin() {
+  const email    = document.getElementById('l-email').value.trim();
+  const password = document.getElementById('l-password').value;
+  const errEl    = document.getElementById('login-err');
+  const btn      = document.getElementById('login-btn');
+  errEl.style.display = 'none';
+
+  if (!email || !password) { errEl.textContent='Please enter your email and password.'; errEl.style.display='block'; return; }
+
+  btn.textContent = 'Signing in…';
+  btn.disabled = true;
+
+  try {
+    const res  = await fetch('/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      errEl.textContent = data.error || 'Login failed.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    // Persist tokens in localStorage for the session
+    localStorage.setItem('nutriai_access_token',  data.access_token);
+    localStorage.setItem('nutriai_refresh_token', data.refresh_token);
+    localStorage.setItem('nutriai_user',          JSON.stringify(data.user));
+
+    window.location.href = '/dashboard';
+  } catch(e) {
+    errEl.textContent = 'Network error. Please try again.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.textContent = 'Sign in';
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %} — Eat with Intention{% endblock %}
+{% block content %}
+
+<section class="hero-section">
+  <div class="row align-items-center g-5">
+
+    <!-- Left: Copy -->
+    <div class="col-lg-6">
+      <span class="eyebrow">AI-powered nutrition</span>
+      <h1 class="hero-headline">
+        Know exactly<br>what fuels
+        <span class="accent-word">you.</span>
+      </h1>
+      <p class="hero-sub">
+        Track meals, understand your macros, and get personalised
+        guidance from an AI nutrition coach — all in one place.
+      </p>
+
+      <div class="mt-4 mb-4">
+        <span class="feature-chip"><span class="chip-dot"></span>Calorie tracking</span>
+        <span class="feature-chip"><span class="chip-dot"></span>Macro calculator</span>
+        <span class="feature-chip"><span class="chip-dot"></span>AI chat</span>
+        <span class="feature-chip"><span class="chip-dot"></span>Weekly reports</span>
+      </div>
+
+      <div class="d-flex gap-3 flex-wrap">
+        <a href="/onboarding"><button class="btn-acid" style="font-size:1rem; padding:13px 30px;">Get started</button></a>
+        <a href="/dashboard"><button class="btn-outline-custom" style="font-size:1rem; padding:12px 28px;">View dashboard</button></a>
+      </div>
+    </div>
+
+    <!-- Right: Visual card -->
+    <div class="col-lg-6">
+      <div class="hero-visual">
+        <p style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:rgba(183,255,0,0.6); margin-bottom:16px;">Today's overview</p>
+
+        <!-- Mini ring -->
+        <div class="d-flex align-items-center gap-4 mb-4">
+          <div class="ring-wrap" style="width:100px;height:100px;">
+            <svg width="100" height="100" viewBox="0 0 160 160">
+              <circle class="ring-bg" cx="80" cy="80" r="70"/>
+              <circle class="ring-fill" cx="80" cy="80" r="70" style="stroke-dashoffset:154;"/>
+            </svg>
+            <div class="ring-label">
+              <span class="ring-val" style="font-size:1.1rem; color:#B7FF00;">1 450</span>
+              <span class="ring-sub" style="color:rgba(255,255,255,0.5);">kcal</span>
+            </div>
+          </div>
+          <div>
+            <p style="color:rgba(255,255,255,0.5); font-size:0.72rem; margin:0;">Daily goal</p>
+            <p style="color:#fff; font-weight:700; font-size:1.5rem; margin:0; letter-spacing:-0.03em;">2 200 kcal</p>
+            <p style="color:rgba(183,255,0,0.8); font-size:0.78rem; margin:0;">750 remaining</p>
+          </div>
+        </div>
+
+        <!-- Mini macro bars -->
+        <div style="margin-bottom:10px;">
+          <div class="macro-bar-wrap">
+            <div class="macro-label"><span style="color:rgba(255,255,255,0.6);">Protein</span><span style="color:#B7FF00;">95g / 160g</span></div>
+            <div class="macro-bar"><div class="macro-bar-fill fill-acid" style="width:59%;"></div></div>
+          </div>
+          <div class="macro-bar-wrap">
+            <div class="macro-label"><span style="color:rgba(255,255,255,0.6);">Carbs</span><span style="color:#60A5FA;">130g / 240g</span></div>
+            <div class="macro-bar"><div class="macro-bar-fill fill-carbs" style="width:54%;"></div></div>
+          </div>
+          <div class="macro-bar-wrap" style="margin-bottom:0;">
+            <div class="macro-label"><span style="color:rgba(255,255,255,0.6);">Fat</span><span style="color:#F59E0B;">38g / 60g</span></div>
+            <div class="macro-bar"><div class="macro-bar-fill fill-fat" style="width:63%;"></div></div>
+          </div>
+        </div>
+
+        <div style="margin-top:20px; padding-top:16px; border-top:1px solid rgba(255,255,255,0.1); font-size:0.8rem; color:rgba(255,255,255,0.5);">
+          ✦ Ask NutriAI anything about your diet
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+{% endblock %}

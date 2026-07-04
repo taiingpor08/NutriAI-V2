@@ -1,0 +1,24 @@
+# Core
+flask==3.0.3
+Werkzeug==3.0.3
+
+# AI
+google-genai>=0.8.0
+Pillow==10.4.0
+
+# Supabase & Auth
+supabase>=2.0.0
+python-jose[cryptography]>=3.3.0
+requests>=2.31.0
+
+# Database
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.0
+
+# Config
+python-dotenv>=1.0.0
+supabase_auth>=2.0.0
+
+flask
+gunicorn
+anthropic

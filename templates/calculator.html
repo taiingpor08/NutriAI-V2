@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %} — Calculator{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <span class="eyebrow">Macro & calorie calculator</span>
+  <h1>Find your numbers.</h1>
+  <p>Calculate your BMR, TDEE, and daily macro targets based on your body and goals.</p>
+</div>
+
+<div class="row g-3">
+
+  <!-- Input form -->
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-body">
+        <p class="card-label mb-3">Your stats</p>
+        <div class="row g-2">
+          <div class="col-6"><div class="form-field"><label>Weight (kg)</label><input type="number" id="c-weight" placeholder="{{ user.weight or 70 }}" value="{{ user.weight or '' }}"></div></div>
+          <div class="col-6"><div class="form-field"><label>Height (cm)</label><input type="number" id="c-height" placeholder="{{ user.height or 170 }}" value="{{ user.height or '' }}"></div></div>
+          <div class="col-6"><div class="form-field"><label>Age</label><input type="number" id="c-age" placeholder="{{ user.age or 25 }}" value="{{ user.age or '' }}"></div></div>
+          <div class="col-6">
+            <div class="form-field">
+              <label>Gender</label>
+              <select id="c-gender">
+                <option value="male" {% if user.gender=='male' %}selected{% endif %}>Male</option>
+                <option value="female" {% if user.gender=='female' %}selected{% endif %}>Female</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Activity level</label>
+          <select id="c-activity">
+            {% for act in ['sedentary','light','moderate','active','very active'] %}
+            <option value="{{ act }}" {% if user.activity==act %}selected{% endif %}>{{ act|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Goal</label>
+          <select id="c-goal">
+            <option value="lose weight" {% if user.goal=='lose weight' %}selected{% endif %}>Lose weight (−500 kcal)</option>
+            <option value="maintain" {% if user.goal=='maintain' %}selected{% endif %}>Maintain weight</option>
+            <option value="gain muscle" {% if user.goal=='gain muscle' %}selected{% endif %}>Gain muscle (+300 kcal)</option>
+          </select>
+        </div>
+        <button class="btn-acid w-100 mt-1" onclick="calculate()">Calculate →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="col-lg-7">
+    <div id="results-placeholder" class="card" style="border:2px dashed var(--border); background:transparent; box-shadow:none;">
+      <div class="card-body" style="text-align:center; padding:48px 24px; color:var(--muted);">
+        <div style="font-size:2.5rem; margin-bottom:12px;">🧮</div>
+        <p style="font-size:0.9rem;">Fill in your stats and hit <strong>Calculate</strong> to see your targets.</p>
+      </div>
+    </div>
+
+    <div id="results-wrap" style="display:none;">
+      <!-- BMR / TDEE -->
+      <div class="row g-3 mb-3">
+        <div class="col-6">
+          <div class="stat-card">
+            <div class="stat-label">BMR (Base metabolic rate)</div>
+            <div class="stat-val" id="r-bmr">—<span class="stat-unit">kcal</span></div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="stat-card">
+            <div class="stat-label">TDEE (Total daily energy)</div>
+            <div class="stat-val" id="r-tdee">—<span class="stat-unit">kcal</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Target calories -->
+      <div class="card card-dark mb-3">
+        <div class="card-body d-flex align-items-center justify-content-between">
+          <div>
+            <p class="stat-label" style="color:rgba(255,255,255,0.5);">Daily calorie target</p>
+            <p class="stat-val" id="r-cal" style="font-size:2.4rem; color:var(--acid);">—<span class="stat-unit" style="color:rgba(255,255,255,0.5);">kcal</span></p>
+          </div>
+          <div style="font-size:2.8rem; opacity:0.4;">🎯</div>
+        </div>
+      </div>
+
+      <!-- Macros -->
+      <div class="card">
+        <div class="card-body">
+          <p class="card-label mb-3">Daily macros</p>
+          <div class="row g-2 text-center mb-4">
+            <div class="col-4">
+              <div style="font-size:1.6rem; font-weight:700; color:var(--green); letter-spacing:-0.03em;" id="r-protein">—<span style="font-size:0.9rem;">g</span></div>
+              <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted);">Protein</div>
+            </div>
+            <div class="col-4">
+              <div style="font-size:1.6rem; font-weight:700; color:#60A5FA; letter-spacing:-0.03em;" id="r-carbs">—<span style="font-size:0.9rem;">g</span></div>
+              <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted);">Carbs</div>
+            </div>
+            <div class="col-4">
+              <div style="font-size:1.6rem; font-weight:700; color:#F59E0B; letter-spacing:-0.03em;" id="r-fat">—<span style="font-size:0.9rem;">g</span></div>
+              <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted);">Fat</div>
+            </div>
+          </div>
+
+          <!-- Macro split chart -->
+          <canvas id="macro-chart" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+requireAuth(); // redirect to /login if no JWT
+let macroChart = null;
+
+async function calculate() {
+  const payload = {
+    weight:   parseFloat(document.getElementById('c-weight').value)||70,
+    height:   parseFloat(document.getElementById('c-height').value)||170,
+    age:      parseInt(document.getElementById('c-age').value)||25,
+    gender:   document.getElementById('c-gender').value,
+    activity: document.getElementById('c-activity').value,
+    goal:     document.getElementById('c-goal').value,
+  };
+
+  const data = await apiPost('/calculate', payload);
+
+  document.getElementById('results-placeholder').style.display='none';
+  document.getElementById('results-wrap').style.display='block';
+
+  document.getElementById('r-bmr').innerHTML   = `${data.bmr}<span class="stat-unit">kcal</span>`;
+  document.getElementById('r-tdee').innerHTML  = `${data.tdee}<span class="stat-unit">kcal</span>`;
+  document.getElementById('r-cal').innerHTML   = `${data.recommendedCalories}<span class="stat-unit" style="color:rgba(255,255,255,0.5);">kcal</span>`;
+  document.getElementById('r-protein').innerHTML = `${data.protein}<span style="font-size:0.9rem;">g</span>`;
+  document.getElementById('r-carbs').innerHTML   = `${data.carbs}<span style="font-size:0.9rem;">g</span>`;
+  document.getElementById('r-fat').innerHTML     = `${data.fat}<span style="font-size:0.9rem;">g</span>`;
+
+  // Donut chart
+  const ctx = document.getElementById('macro-chart').getContext('2d');
+  if (macroChart) macroChart.destroy();
+  macroChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Protein', 'Carbs', 'Fat'],
+      datasets: [{
+        data: [data.protein * 4, data.carbs * 4, data.fat * 9],
+        backgroundColor: ['#23452D', '#60A5FA', '#F59E0B'],
+        borderWidth: 0,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      cutout: '68%',
+      plugins: {
+        legend: { position:'bottom', labels:{ font:{ family:'Poppins', size:11 }, padding:16, color:'#6B7280' } },
+        tooltip: { callbacks: { label: c => ` ${c.label}: ${Math.round(c.raw)} kcal` } }
+      }
+    }
+  });
+
+  showToast('Targets calculated ✓');
+}
+
+// Auto-calculate if profile data is pre-filled
+window.addEventListener('load', () => {
+  const w = document.getElementById('c-weight').value;
+  const h = document.getElementById('c-height').value;
+  if (w && h) calculate();
+});
+</script>
+{% endblock %}

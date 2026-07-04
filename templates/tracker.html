@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block title %} — Meal Tracker{% endblock %}
+{% block content %}
+
+<div class="page-header d-flex align-items-end justify-content-between flex-wrap gap-2">
+  <div>
+    <span class="eyebrow">Daily tracker</span>
+    <h1>Log your meals</h1>
+    <p>Keep a record of everything you eat today.</p>
+  </div>
+</div>
+
+<div class="row g-3">
+
+  <!-- Log form -->
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-body">
+        <p class="card-label mb-3">Add a meal</p>
+
+        <!-- Meal type tabs -->
+        <div class="meal-tabs" id="mealTabs">
+          {% for t in ['Breakfast','Lunch','Dinner','Snack'] %}
+          <button class="meal-tab {% if loop.first %}active{% endif %}" data-meal="{{ t }}" onclick="selectMealType(this)">{{ t }}</button>
+          {% endfor %}
+        </div>
+        <input type="hidden" id="f-meal-type" value="Breakfast">
+
+        <div class="form-field"><label>Food name</label><input type="text" id="f-food-name" placeholder="e.g. Grilled salmon"></div>
+
+        <div class="row g-2">
+          <div class="col-6"><div class="form-field"><label>Calories (kcal)</label><input type="number" id="f-calories" placeholder="0" min="0"></div></div>
+          <div class="col-6"><div class="form-field"><label>Protein (g)</label><input type="number" id="f-protein" placeholder="0" min="0"></div></div>
+          <div class="col-6"><div class="form-field"><label>Carbs (g)</label><input type="number" id="f-carbs" placeholder="0" min="0"></div></div>
+          <div class="col-6"><div class="form-field"><label>Fat (g)</label><input type="number" id="f-fat" placeholder="0" min="0"></div></div>
+        </div>
+
+        <!-- Optional food image upload -->
+        <div class="form-field">
+          <label>Food photo <span style="font-weight:400; text-transform:none; letter-spacing:0;">(optional)</span></label>
+          <input type="file" id="f-food-img" accept="image/*" style="font-size:0.82rem; cursor:pointer;">
+        </div>
+        <button class="btn-acid w-100 mt-1" onclick="uploadAndLog()">Detect & log</button>
+
+        <div class="divider" style="margin:16px 0;"></div>
+        <button class="btn-primary-custom w-100" onclick="logMeal()">Log meal manually</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Meal table -->
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-body" style="padding:0;">
+        <div style="padding:20px 24px 12px;">
+          <p class="card-label">Today's meals</p>
+        </div>
+
+        <div id="meal-empty" style="text-align:center; padding:40px 24px; color:var(--muted);">
+          <div style="font-size:2rem; margin-bottom:8px;">🍽️</div>
+          <p style="font-size:0.88rem;">No meals logged yet. Add your first one.</p>
+        </div>
+
+        <div id="meal-table-wrap" style="display:none; overflow-x:auto;">
+          <table class="meal-table">
+            <thead>
+              <tr>
+                <th>Meal</th>
+                <th>Food</th>
+                <th>kcal</th>
+                <th>Protein</th>
+                <th>Carbs</th>
+                <th>Fat</th>
+              </tr>
+            </thead>
+            <tbody id="meal-tbody"></tbody>
+            <tfoot>
+              <tr style="background:var(--bg);">
+                <td colspan="2" style="padding:12px 14px; font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--muted);">Totals</td>
+                <td id="total-cal" style="font-weight:700; padding:12px 14px;">0</td>
+                <td id="total-pro" style="font-weight:700; padding:12px 14px; color:var(--green);">0g</td>
+                <td id="total-carb" style="font-weight:700; padding:12px 14px; color:#60A5FA;">0g</td>
+                <td id="total-fat" style="font-weight:700; padding:12px 14px; color:#F59E0B;">0g</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+requireAuth(); // redirect to /login if no JWT
+// Local meal cache (matches what's in backend store for this session)
+let meals = {{ meals | tojson }};
+
+renderMeals();
+
+function selectMealType(btn) {
+  document.querySelectorAll('.meal-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('f-meal-type').value = btn.dataset.meal;
+}
+
+async function logMeal() {
+  const payload = {
+    meal_type: document.getElementById('f-meal-type').value,
+    food_name: document.getElementById('f-food-name').value.trim(),
+    calories:  parseInt(document.getElementById('f-calories').value)||0,
+    protein:   parseInt(document.getElementById('f-protein').value)||0,
+    carbs:     parseInt(document.getElementById('f-carbs').value)||0,
+    fat:       parseInt(document.getElementById('f-fat').value)||0,
+  };
+  if (!payload.food_name) { showToast('Please enter a food name.'); return; }
+
+  const res = await apiPost('/save-meal', payload);
+  if (res.status === 'saved') {
+    meals.push(payload);
+    renderMeals();
+    clearForm();
+    showToast('Meal logged ✓');
+  }
+}
+
+async function uploadAndLog() {
+  const file = document.getElementById('f-food-img').files[0];
+  if (!file) { showToast('Select a food photo first.'); return; }
+
+  // Show scanning state
+  const btn = document.querySelector('[onclick="uploadAndLog()"]');
+  const origText = btn.textContent;
+  btn.textContent = 'Scanning…';
+  btn.disabled = true;
+  showToast('Analysing image with AI…');
+
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+
+    const res  = await fetch('/upload-food', { method: 'POST', body: fd });
+    const data = await res.json();
+
+    if (data.error) {
+      showToast('⚠ ' + data.error);
+      return;
+    }
+
+    if (!data.foods || !data.foods.length) {
+      showToast('No food detected — try a clearer photo.');
+      return;
+    }
+
+    // If only one food detected, fill the form directly
+    if (data.foods.length === 1) {
+      fillFormFromFood(data.foods[0]);
+      let msg = `Detected: ${data.foods[0].name}`;
+      if (data.confidence) msg += ` (${data.confidence} confidence)`;
+      if (data.notes) msg += ` — ${data.notes}`;
+      showToast(msg);
+    } else {
+      // Multiple foods — show a picker
+      showFoodPicker(data.foods, data);
+    }
+
+  } catch(e) {
+    showToast('Scan failed — check your connection and try again.');
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
+  }
+}
+
+function fillFormFromFood(f) {
+  document.getElementById('f-food-name').value = f.name + (f.portion ? ` (${f.portion})` : '');
+  document.getElementById('f-calories').value  = f.calories;
+  document.getElementById('f-protein').value   = f.protein;
+  document.getElementById('f-carbs').value     = f.carbs;
+  document.getElementById('f-fat').value       = f.fat;
+}
+
+function showFoodPicker(foods, data) {
+  // Remove any existing picker
+  document.getElementById('food-picker')?.remove();
+
+  const wrap = document.createElement('div');
+  wrap.id = 'food-picker';
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+  const confidenceBadge = data.confidence
+    ? `<span style="font-size:0.7rem;background:rgba(183,255,0,0.15);color:var(--green);padding:2px 10px;border-radius:99px;font-weight:600;">${data.confidence} confidence</span>`
+    : '';
+
+  const foodRows = foods.map((f, i) => `
+    <div style="border:1.5px solid var(--border);border-radius:10px;padding:14px 16px;cursor:pointer;transition:border-color 0.15s;"
+         onmouseover="this.style.borderColor='var(--green)'" onmouseout="this.style.borderColor='var(--border)'"
+         onclick="selectFood(${i})">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <span style="font-weight:600;font-size:0.92rem;">${f.name}</span>
+        <span style="font-size:0.78rem;color:var(--muted);">${f.portion || ''}</span>
+      </div>
+      <div style="display:flex;gap:12px;font-size:0.78rem;color:var(--muted);">
+        <span><b style="color:var(--text);">${f.calories}</b> kcal</span>
+        <span><b style="color:var(--green);">${f.protein}g</b> protein</span>
+        <span><b style="color:#60A5FA;">${f.carbs}g</b> carbs</span>
+        <span><b style="color:#F59E0B;">${f.fat}g</b> fat</span>
+      </div>
+    </div>
+  `).join('');
+
+  wrap.innerHTML = `
+    <div style="background:#fff;border-radius:16px;padding:28px;max-width:460px;width:100%;max-height:80vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.2);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <p style="font-weight:700;font-size:1rem;margin:0;">Detected foods ${confidenceBadge}</p>
+        <button onclick="document.getElementById('food-picker').remove()" style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:var(--muted);">✕</button>
+      </div>
+      ${data.notes ? `<p style="font-size:0.78rem;color:var(--muted);margin-bottom:14px;">${data.notes}</p>` : ''}
+      <p style="font-size:0.82rem;color:var(--muted);margin-bottom:14px;">Select an item to fill the form, or log all at once.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;" id="picker-foods">${foodRows}</div>
+      <button onclick="logAllFoods()" style="width:100%;" class="btn-acid">Log all ${foods.length} items</button>
+    </div>`;
+
+  // Store foods for picker callbacks
+  wrap._foods = foods;
+  document.body.appendChild(wrap);
+}
+
+function selectFood(index) {
+  const foods = document.getElementById('food-picker')._foods;
+  fillFormFromFood(foods[index]);
+  document.getElementById('food-picker').remove();
+  showToast(`${foods[index].name} filled in — review and log!`);
+}
+
+async function logAllFoods() {
+  const foods = document.getElementById('food-picker')._foods;
+  const mealType = document.getElementById('f-meal-type').value;
+  document.getElementById('food-picker').remove();
+
+  for (const f of foods) {
+    const payload = {
+      meal_type: mealType,
+      food_name: f.name + (f.portion ? ` (${f.portion})` : ''),
+      calories:  f.calories,
+      protein:   f.protein,
+      carbs:     f.carbs,
+      fat:       f.fat,
+    };
+    const res = await apiPost('/save-meal', payload);
+    if (res.status === 'saved') meals.push(payload);
+  }
+
+  renderMeals();
+  clearForm();
+  showToast(`${foods.length} items logged ✓`);
+}
+
+function renderMeals() {
+  const tbody = document.getElementById('meal-tbody');
+  const empty = document.getElementById('meal-empty');
+  const wrap  = document.getElementById('meal-table-wrap');
+
+  if (!meals.length) { empty.style.display='block'; wrap.style.display='none'; return; }
+  empty.style.display='none'; wrap.style.display='block';
+
+  let totCal=0, totPro=0, totCarb=0, totFat=0;
+  tbody.innerHTML = meals.map(m => {
+    totCal+=m.calories; totPro+=m.protein; totCarb+=m.carbs; totFat+=m.fat;
+    return `<tr>
+      <td><span class="meal-badge">${m.meal_type}</span></td>
+      <td style="font-weight:500;">${m.food_name}</td>
+      <td>${m.calories}</td>
+      <td style="color:var(--green);">${m.protein}g</td>
+      <td style="color:#60A5FA;">${m.carbs}g</td>
+      <td style="color:#F59E0B;">${m.fat}g</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('total-cal').textContent  = totCal;
+  document.getElementById('total-pro').textContent  = totPro+'g';
+  document.getElementById('total-carb').textContent = totCarb+'g';
+  document.getElementById('total-fat').textContent  = totFat+'g';
+}
+
+function clearForm() {
+  ['f-food-name','f-calories','f-protein','f-carbs','f-fat'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('f-food-img').value='';
+}
+</script>
+{% endblock %}

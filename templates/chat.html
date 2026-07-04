@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %} — AI Chat{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <span class="eyebrow">AI Nutrition Coach</span>
+  <h1>Ask anything about food.</h1>
+  <p>Powered by Google Gemini — your personal nutrition assistant.</p>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card" style="padding:0; overflow:hidden;">
+
+      <!-- Chat window -->
+      <div class="chat-window" id="chat-window">
+        <!-- Seed message -->
+        <div class="chat-bubble ai">
+          <div class="ai-label">NutriAI</div>
+          Hi! I'm your AI nutrition coach. Ask me anything — protein targets, meal ideas, how to read nutrition labels, or what to eat before a workout.
+        </div>
+
+        <!-- Server-side history (if any) -->
+        {% for turn in history %}
+        <div class="chat-bubble user">{{ turn.message }}</div>
+        <div class="chat-bubble ai">
+          <div class="ai-label">NutriAI</div>
+          {{ turn.reply }}
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- Input row -->
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="e.g. How much protein do I need per day?" autocomplete="off">
+        <button class="btn-primary-custom" id="send-btn" onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar: quick prompts -->
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-body">
+        <p class="card-label mb-3">Quick questions</p>
+        <div class="d-flex flex-column gap-2">
+          {% set prompts = [
+            "How much protein do I need?",
+            "What should I eat before a workout?",
+            "Explain intermittent fasting.",
+            "Best foods for weight loss?",
+            "How many carbs is too many?"
+          ] %}
+          {% for p in prompts %}
+          <button class="btn-outline-custom text-start" style="font-size:0.78rem; padding:8px 14px;" onclick="fillPrompt('{{ p }}')">{{ p }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card mt-3" style="background:var(--green); border:none;">
+      <div class="card-body">
+        <p style="color:rgba(255,255,255,0.5); font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; margin-bottom:8px;">Tip</p>
+        <p style="color:#fff; font-size:0.84rem; line-height:1.55; margin:0;">Mention your weight, goal, and activity level for more personalised answers.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+requireAuth(); // redirect to /login if no JWT
+const chatWindow = document.getElementById('chat-window');
+const chatInput  = document.getElementById('chat-input');
+const sendBtn    = document.getElementById('send-btn');
+
+chatWindow.scrollTop = chatWindow.scrollHeight;
+
+chatInput.addEventListener('keydown', e => { if(e.key==='Enter') sendMessage(); });
+
+function fillPrompt(text) {
+  chatInput.value = text;
+  chatInput.focus();
+}
+
+function appendBubble(text, role) {
+  const el = document.createElement('div');
+  el.className = `chat-bubble ${role}`;
+  if (role === 'ai') {
+    el.innerHTML = `<div class="ai-label">NutriAI</div>${escapeHtml(text)}`;
+  } else {
+    el.textContent = text;
+  }
+  chatWindow.appendChild(el);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+  return el;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+function showTyping() {
+  const el = document.createElement('div');
+  el.className = 'chat-bubble ai';
+  el.id = 'typing-indicator';
+  el.innerHTML = `<div class="ai-label">NutriAI</div>
+    <span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>`;
+  chatWindow.appendChild(el);
+  chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+async function sendMessage() {
+  const msg = chatInput.value.trim();
+  if (!msg) return;
+  chatInput.value = '';
+  sendBtn.disabled = true;
+
+  appendBubble(msg, 'user');
+  showTyping();
+
+  try {
+    const data = await apiPost('/chat', { message: msg });
+    document.getElementById('typing-indicator')?.remove();
+    appendBubble(data.reply, 'ai');
+  } catch(e) {
+    document.getElementById('typing-indicator')?.remove();
+    appendBubble('Sorry, something went wrong. Please try again.', 'ai');
+  }
+
+  sendBtn.disabled = false;
+  chatInput.focus();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %} — Reports{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <span class="eyebrow">Nutrition summary</span>
+  <h1>Your weekly report.</h1>
+  <p>A snapshot of your nutrition habits from logged meals.</p>
+</div>
+
+<div class="row g-3">
+
+  <!-- Weekly summary card -->
+  <div class="col-md-4">
+    <div class="card card-dark h-100">
+      <div class="card-body">
+        <p class="stat-label" style="color:rgba(255,255,255,0.5);">Average daily calories</p>
+        <p class="stat-val" id="r-avg-cal" style="font-size:2.2rem; color:var(--acid); margin:8px 0;">—<span class="stat-unit" style="color:rgba(255,255,255,0.5);">kcal</span></p>
+        <div class="divider" style="background:rgba(255,255,255,0.1);"></div>
+        <p class="stat-label" style="color:rgba(255,255,255,0.5);">Avg protein / day</p>
+        <p class="stat-val" id="r-avg-pro" style="font-size:1.5rem; color:#fff; margin:8px 0;">—<span class="stat-unit" style="color:rgba(255,255,255,0.5);">g</span></p>
+        <div class="divider" style="background:rgba(255,255,255,0.1);"></div>
+        <p style="font-size:0.84rem; color:rgba(255,255,255,0.7); line-height:1.55;" id="r-summary">Loading your report…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="col-md-8">
+    <div class="card h-100">
+      <div class="card-body">
+        <p class="card-label mb-3">Macro split</p>
+        <canvas id="report-chart" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily goals vs actual -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-body">
+        <p class="card-label mb-3">Today vs target</p>
+        <div class="row g-3" id="today-vs-target">
+          <div class="col-12 text-center" style="color:var(--muted); padding:24px;">
+            <div style="font-size:2rem; margin-bottom:8px;">📊</div>
+            Loading…
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+requireAuth(); // redirect to /login if no JWT
+async function loadReports() {
+  const [weekly, daily, calc] = await Promise.all([
+    apiGet('/weekly-report'),
+    apiGet('/daily-goals'),
+    apiPost('/calculate', {}),
+  ]);
+
+  // Weekly card
+  document.getElementById('r-avg-cal').innerHTML = `${weekly.averageCalories}<span class="stat-unit" style="color:rgba(255,255,255,0.5);">kcal</span>`;
+  document.getElementById('r-avg-pro').innerHTML = `${weekly.averageProtein}<span class="stat-unit" style="color:rgba(255,255,255,0.5);">g</span>`;
+  document.getElementById('r-summary').textContent = weekly.summary;
+
+  // Donut chart — macro split
+  const ctx = document.getElementById('report-chart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Protein', 'Carbs', 'Fat'],
+      datasets: [
+        {
+          label: 'Consumed today',
+          data: [daily.protein, daily.carbs, daily.fat],
+          backgroundColor: ['rgba(35,69,45,0.85)', 'rgba(96,165,250,0.85)', 'rgba(245,158,11,0.85)'],
+          borderRadius: 8,
+        },
+        {
+          label: 'Target',
+          data: [calc.protein, calc.carbs, calc.fat],
+          backgroundColor: ['rgba(35,69,45,0.2)', 'rgba(96,165,250,0.2)', 'rgba(245,158,11,0.2)'],
+          borderRadius: 8,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position:'top', labels:{ font:{ family:'Poppins', size:11 }, color:'#6B7280', padding:16 } }
+      },
+      scales: {
+        x: { grid:{ display:false }, ticks:{ font:{ family:'Poppins', size:11 } } },
+        y: { grid:{ color:'#F3F4F6' }, ticks:{ font:{ family:'Poppins', size:11 } } }
+      }
+    }
+  });
+
+  // Today vs target bars
+  const tvt = document.getElementById('today-vs-target');
+  const items = [
+    { label:'Calories', consumed:daily.calories, target:calc.recommendedCalories, unit:'kcal', cls:'fill-acid' },
+    { label:'Protein',  consumed:daily.protein,  target:calc.protein, unit:'g', cls:'fill-protein' },
+    { label:'Carbs',    consumed:daily.carbs,    target:calc.carbs,   unit:'g', cls:'fill-carbs' },
+    { label:'Fat',      consumed:daily.fat,      target:calc.fat,     unit:'g', cls:'fill-fat' },
+  ];
+  tvt.innerHTML = items.map(it => {
+    const pct = it.target ? Math.min(100, Math.round(it.consumed/it.target*100)) : 0;
+    return `<div class="col-md-6">
+      <div class="macro-bar-wrap">
+        <div class="macro-label">
+          <span>${it.label}</span>
+          <span>${it.consumed}${it.unit} <span style="color:var(--muted); font-weight:400;">/ ${it.target}${it.unit}</span></span>
+        </div>
+        <div class="macro-bar" style="height:10px;">
+          <div class="macro-bar-fill ${it.cls}" style="width:${pct}%;"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+loadReports();
+</script>
+{% endblock %}

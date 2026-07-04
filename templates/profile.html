@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %} — Profile{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <span class="eyebrow">Your profile</span>
+  <h1>Manage your details.</h1>
+  <p>Update your stats so your calorie and macro targets stay accurate.</p>
+</div>
+
+<div class="row g-3">
+
+  <!-- Edit form -->
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-body">
+        <p class="card-label mb-3">Personal information</p>
+        <div class="row g-2">
+          <div class="col-12"><div class="form-field"><label>Name</label><input type="text" id="p-name" value="{{ user.name or '' }}" placeholder="Your name"></div></div>
+          <div class="col-6"><div class="form-field"><label>Age</label><input type="number" id="p-age" value="{{ user.age or '' }}" placeholder="25"></div></div>
+          <div class="col-6">
+            <div class="form-field">
+              <label>Gender</label>
+              <select id="p-gender">
+                <option value="male" {% if user.gender=='male' %}selected{% endif %}>Male</option>
+                <option value="female" {% if user.gender=='female' %}selected{% endif %}>Female</option>
+                <option value="other" {% if user.gender=='other' %}selected{% endif %}>Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="col-6"><div class="form-field"><label>Height (cm)</label><input type="number" id="p-height" value="{{ user.height or '' }}" placeholder="170"></div></div>
+          <div class="col-6"><div class="form-field"><label>Weight (kg)</label><input type="number" id="p-weight" value="{{ user.weight or '' }}" placeholder="70"></div></div>
+        </div>
+
+        <div class="form-field">
+          <label>Activity level</label>
+          <select id="p-activity">
+            {% for act in ['sedentary','light','moderate','active','very active'] %}
+            <option value="{{ act }}" {% if user.activity==act %}selected{% endif %}>{{ act|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Goal</label>
+          <select id="p-goal">
+            <option value="lose weight" {% if user.goal=='lose weight' %}selected{% endif %}>Lose weight</option>
+            <option value="maintain" {% if user.goal=='maintain' %}selected{% endif %}>Maintain weight</option>
+            <option value="gain muscle" {% if user.goal=='gain muscle' %}selected{% endif %}>Gain muscle</option>
+          </select>
+        </div>
+
+        <button class="btn-acid w-100 mt-1" onclick="saveProfile()">Save changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary panel -->
+  <div class="col-lg-6">
+    <div class="card card-dark mb-3">
+      <div class="card-body">
+        <p class="stat-label" style="color:rgba(255,255,255,0.5); margin-bottom:16px;">Current targets</p>
+        <div class="row g-2 text-center" id="targets-display">
+          <div class="col-12" style="color:rgba(255,255,255,0.5); font-size:0.85rem;">Calculating…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BMI info card -->
+    <div class="card">
+      <div class="card-body">
+        <p class="card-label mb-2">BMI estimate</p>
+        <div id="bmi-display" style="color:var(--muted); font-size:0.88rem;">Enter your height and weight to see your BMI.</div>
+      </div>
+    </div>
+
+    <div class="card mt-3" style="border-left: 4px solid var(--acid);">
+      <div class="card-body" style="padding:16px 20px;">
+        <p style="font-size:0.82rem; color:var(--muted); margin:0; line-height:1.55;">
+          <strong style="color:var(--green);">Note:</strong> Restart the server to clear all session data. Targets recalculate automatically when you save changes.
+        </p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+requireAuth(); // redirect to /login if no JWT
+async function saveProfile() {
+  const payload = {
+    name:     document.getElementById('p-name').value,
+    age:      parseInt(document.getElementById('p-age').value)||0,
+    gender:   document.getElementById('p-gender').value,
+    height:   parseFloat(document.getElementById('p-height').value)||0,
+    weight:   parseFloat(document.getElementById('p-weight').value)||0,
+    activity: document.getElementById('p-activity').value,
+    goal:     document.getElementById('p-goal').value,
+  };
+
+  const res = await apiPost('/save-profile', payload);
+  if (res.status === 'success') {
+    showToast('Profile saved ✓');
+    loadTargets();
+    updateBMI();
+  }
+}
+
+async function loadTargets() {
+  try {
+    const data = await apiPost('/calculate', {});
+    document.getElementById('targets-display').innerHTML = `
+      <div class="col-6"><div class="stat-val" style="color:var(--acid); font-size:1.5rem;">${data.recommendedCalories}</div><div class="stat-label">kcal / day</div></div>
+      <div class="col-2"><div style="font-size:1.1rem; font-weight:700; color:#fff;">${data.protein}g</div><div class="stat-label">Protein</div></div>
+      <div class="col-2"><div style="font-size:1.1rem; font-weight:700; color:#60A5FA;">${data.carbs}g</div><div class="stat-label">Carbs</div></div>
+      <div class="col-2"><div style="font-size:1.1rem; font-weight:700; color:#F59E0B;">${data.fat}g</div><div class="stat-label">Fat</div></div>
+    `;
+  } catch(e) {}
+}
+
+function updateBMI() {
+  const h = parseFloat(document.getElementById('p-height').value);
+  const w = parseFloat(document.getElementById('p-weight').value);
+  const el = document.getElementById('bmi-display');
+  if (!h || !w) { el.textContent='Enter your height and weight to see your BMI.'; return; }
+  const bmi = (w / Math.pow(h/100, 2)).toFixed(1);
+  let cat='', col='var(--muted)';
+  if      (bmi < 18.5) { cat='Underweight'; col='#60A5FA'; }
+  else if (bmi < 25)   { cat='Healthy range'; col='var(--green)'; }
+  else if (bmi < 30)   { cat='Overweight'; col='#F59E0B'; }
+  else                 { cat='Obese'; col='var(--danger)'; }
+  el.innerHTML = `<span style="font-size:1.8rem; font-weight:700; color:${col}; letter-spacing:-0.03em;">${bmi}</span>
+    <span style="font-size:0.78rem; font-weight:600; color:${col}; margin-left:8px;">${cat}</span>
+    <p style="font-size:0.75rem; color:var(--muted); margin:4px 0 0;">BMI is a rough guide — consult a healthcare provider for a full assessment.</p>`;
+}
+
+loadTargets();
+updateBMI();
+</script>
+{% endblock %}
